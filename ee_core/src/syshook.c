@@ -7,6 +7,8 @@
   Some parts of the code are taken from HD Project by Polo
 */
 
+#include <iopcontrol.h>
+
 #include "ee_core.h"
 #include "asm.h"
 #include "iopmgr.h"
@@ -24,7 +26,8 @@
 
 int set_reg_hook;
 int set_reg_disabled;
-int iop_reboot_count = 0;
+int opl_game_started = 0;
+int opl_game_resets = 0;
 
 int padOpen_hooked = 0;
 int disable_padOpen_hook = 1;
@@ -55,6 +58,18 @@ u32 New_SifSetDma(SifDmaTransfer_t *sdd, s32 len)
 
     disable_padOpen_hook = 1;
 
+    /* logo 阶段的重置直接吞掉：当前已是第一次 sysLoadElf 建好的 OPL 栈
+     *（含碎片表，交接游戏 ELF 就靠它读盘），再做一次 UDNL 只会把表清掉，
+     * 还把 RPC+DMA 流量塞进播片窗口。吞掉本次请求，仅吃掉随后 4 个握手
+     * SifSetReg（Neutrino 对这类重复重置也是直接忽略）。游戏阶段请求
+     * 不受影响，照常走单次 UDNL。 */
+    if (!opl_game_started) {
+        if (set_reg_disabled)
+            set_reg_hook = 4;
+        disable_padOpen_hook = 0;
+        return 1;
+    }
+
     // does IOP reset
     New_Reset_Iop(reset_pkt->arg, reset_pkt->arglen);
 
@@ -80,10 +95,22 @@ void sysLoadElf(char *filename, int argc, char **argv)
     RnC3_SetCurrentElf(config->GameID, filename);
 
     set_reg_disabled = 0;
+
+    /* 只有装入的不是 PS2LOGO，才算游戏开始跑；logo 阶段的重启不计入游戏重启。
+     * 用 _strcmp：ee_core 不链接 libc（见 util.c），strcmp 会导致链接失败。 */
+    opl_game_started = (filename != NULL) && (_strcmp(filename, "rom0:PS2LOGO") != 0);
+
+    /* 菜单态 IOP 先裸重启一次清场，再由 New_Reset_Iop 做一次 UDNL 落到 OPL 栈。
+     * 游戏运行中的重启不再重复裸重启（见 New_Reset_Iop），以免破坏设备时序。 */
+    while (!Reset_Iop("", 0)) {
+        ;
+    }
+    while (!SifIopSync()) {
+        ;
+    }
+
     New_Reset_Iop(NULL, 0);
     set_reg_disabled = 1;
-
-    iop_reboot_count = 1;
 
     SifInitRpc(0);
     /* [黑屏定位] SifInitRpc 已返回、LoadFileInit 之前：灰色；LoadFileInit 返回后为下面的绿色 */

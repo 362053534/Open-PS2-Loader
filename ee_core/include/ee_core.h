@@ -37,7 +37,10 @@
 
 extern int set_reg_hook;
 extern int set_reg_disabled;
-extern int iop_reboot_count;
+/* 游戏是否已经开始跑（PS2LOGO 不算）。sysLoadElf 按装入的 ELF 置位。 */
+extern int opl_game_started;
+/* 游戏阶段的 New_Reset_Iop 调用次数（logo 阶段不计）。MCEMU/PADEMU 与模式 3 以此为准。 */
+extern int opl_game_resets;
 
 extern int padOpen_hooked;
 

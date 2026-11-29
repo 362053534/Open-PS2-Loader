@@ -80,16 +80,17 @@ static int PushBDMFragmentTable(const struct EECoreConfig_t *config)
 }
 
 /*
- * 0.9.3 之前只有通过 ROM UDNL 加载游戏 CDROM IOPRP 的请求会保留给第二轮
- * UDNL。其余参数（包括 "rom0:UDNL rom0:EELOADCNF"）均复用 OPL 已准备
- * 的 IOPRP 镜像，并走无参数路径。保持这一分流规则可避免 SIFCMD 未初始化。
+ * 只认 ROM UDNL 发起的游戏 IOPRP 请求（rom0:/rom1: 前缀都接受）。
+ * 其余参数（包括 "rom0:UDNL rom0:EELOADCNF"）沿用 OPL 一贯行为：只装 OPL 自己的
+ * IOPRP 镜像，不透传游戏路径。保持这一分流规则可避免 SIFCMD 未初始化。
  *
  * 此处同时统一两种 arglen 约定：可指向内容末尾，或把末尾 NUL 也计入长度。
  */
 static int GetCDROMIOPRPArgs(const char *arg, int arglen, const char **args, unsigned int *argslen)
 {
-    static const char udnl_prefix[] = "rom0:UDNL ";
-    const int prefix_len = sizeof(udnl_prefix) - 1;
+    static const char udnl_prefix0[] = "rom0:UDNL ";
+    static const char udnl_prefix1[] = "rom1:UDNL ";
+    const int prefix_len = sizeof(udnl_prefix0) - 1;
 
     if (arg == NULL || arglen < prefix_len + 5)
         return 0;
@@ -97,7 +98,7 @@ static int GetCDROMIOPRPArgs(const char *arg, int arglen, const char **args, uns
     if (arglen > RESET_ARG_MAX)
         arglen = RESET_ARG_MAX;
 
-    if (_strncmp(arg, udnl_prefix, prefix_len))
+    if (_strncmp(arg, udnl_prefix0, prefix_len) && _strncmp(arg, udnl_prefix1, prefix_len))
         return 0;
 
     arg += prefix_len;
@@ -106,7 +107,7 @@ static int GetCDROMIOPRPArgs(const char *arg, int arglen, const char **args, uns
     if (arglen > 0 && arg[arglen - 1] == '\0')
         arglen--;
 
-    /* 仅把游戏 CDROM IOPRP 请求交给带参数的第二轮 UDNL。 */
+    /* 仅把游戏 CDROM IOPRP 请求透传给单次 UDNL（游戏镜像 + host0: 一起装）。 */
     if (arglen < 5 || _strncmp(arg, "cdrom", 5))
         return 0;
 
@@ -263,11 +264,12 @@ static void ResetIopSpecial(const char *args, unsigned int arglen)
             break;
     };
 
-    /* 由已有表的有效性决定推送，避免再按游戏模式重复分流。 */
-    /*
-     * 碎片表已由 EE 在 PS2LOGO 前推送到 IOP，不再提前 sceCdInit，交由 PS2LOGO/游戏
-     * 自行初始化，恢复原版时序，避免 IOP 刚重启时阻塞读盘导致无提示黑屏。
-     */
+    /* logo 阶段也要推：PS2LOGO 自身虽不读盘，但它播完后交接游戏 ELF，
+     * 读盘走的正是当前这套 IOP 栈（cdvdman + 碎片表），而交接发生在第二
+     * 次 sysLoadElf 之前——那时只能用 logo 期推好的表。缺了它，走碎片表
+     * 的链路（BDM/APA）会在交接读盘时卡死（logo 不出、停在青色）；SMB
+     * 不走表所以没事。游戏 boot 那代照常推，之后每次 UDNL 重启清掉重推
+     *（读盘必需）。sceCdInit 仍交由游戏自行初始化。 */
     if (config->BDMFragmentTable != NULL &&
         config->BDMFragmentTableBytes != 0 &&
         config->BDMFragmentTableCount != 0) {
@@ -305,33 +307,35 @@ int New_Reset_Iop(const char *arg, int arglen)
         DBGCOL(0xFF00FF, IOPMGR, "New_Reset_Iop()");
 
     SifInitRpc(0);
-
-    iop_reboot_count++;
-
-    // Reseting IOP.
-    while (!Reset_Iop("", 0)) {
-        ;
-    }
-    while (!SifIopSync()) {
-        ;
-    }
-
-    SifInitRpc(0);
     SifInitIopHeap();
     LoadFileInit();
     sbv_patch_enable_lmb();
 
-    ResetIopSpecial(NULL, 0);
-    if (EnableDebug)
-        DBGCOL(0x00A5FF, IOPMGR, "ResetIopSpecial (without args) finished!");
+    /* 只数游戏阶段的重启：logo 阶段（PS2LOGO 及其被截获的重启）不计数，
+     * 这样 MCEMU/PADEMU 与模式 3 解钩只看游戏自己的重启次数。 */
+    if (opl_game_started)
+        opl_game_resets++;
 
+    /*
+     * 一次重启请求只做一次 UDNL 重启：游戏要自己的 IOPRP，就一次 UDNL 把
+     * “游戏镜像 + OPL 镜像（host0:)”一起装上，落地即是可用栈；不再先裸重启，
+     * 也不再先做一次 OPL 单镜像重启。裸重启只在 sysLoadElf（菜单态 IOP 切游戏）
+     * 做一次；游戏运行中的重启不再重复，以免破坏设备时序。
+     * （SLPM_625.15 选关后手柄失灵即因此修复；Neutrino 默认行为亦是如此。）
+     */
     if (arglen > 0 && GetCDROMIOPRPArgs(arg, arglen, &ioprp_args, &ioprp_arglen)) {
         ResetIopSpecial(ioprp_args, ioprp_arglen);
         if (EnableDebug)
             DBGCOL(0x00FFFF, IOPMGR, "ResetIopSpecial (with args) finished!");
+    } else {
+        ResetIopSpecial(NULL, 0);
+        if (EnableDebug)
+            DBGCOL(0x00A5FF, IOPMGR, "ResetIopSpecial (without args) finished!");
     }
 
-    if (iop_reboot_count >= 2) {
+    /* 游戏跑起来之后，每一代 IOP 栈都要装（重启会清空上一代）。
+     * 这里只问“是不是游戏阶段”，第几次由下面的计数器管。 */
+    if (opl_game_started) {
 #ifdef PADEMU
         config->PadEmuSettings |= (LoadOPLModule(OPL_MODULE_ID_MCEMU, 0, 0, NULL) > 0) << 24;
 #else
@@ -340,7 +344,7 @@ int New_Reset_Iop(const char *arg, int arglen)
     }
 
 #ifdef PADEMU
-    if (iop_reboot_count >= 2 && config->EnablePadEmuOp) {
+    if (opl_game_started && config->EnablePadEmuOp) {
         char args_for_pademu[8];
         memcpy(args_for_pademu, &config->PadEmuSettings, 4);
         memcpy(args_for_pademu + 4, &config->PadMacroSettings, 4);
