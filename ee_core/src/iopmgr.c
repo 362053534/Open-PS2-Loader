@@ -80,16 +80,17 @@ static int PushBDMFragmentTable(const struct EECoreConfig_t *config)
 }
 
 /*
- * 0.9.3 之前只有通过 ROM UDNL 加载游戏 CDROM IOPRP 的请求会保留给第二轮
- * UDNL。其余参数（包括 "rom0:UDNL rom0:EELOADCNF"）均复用 OPL 已准备
- * 的 IOPRP 镜像，并走无参数路径。保持这一分流规则可避免 SIFCMD 未初始化。
+ * 只认 ROM UDNL 发起的游戏 IOPRP 请求（rom0:/rom1: 前缀都接受）。
+ * 其余参数（包括 "rom0:UDNL rom0:EELOADCNF"）沿用 OPL 一贯行为：只装 OPL 自己的
+ * IOPRP 镜像，不透传游戏路径。保持这一分流规则可避免 SIFCMD 未初始化。
  *
  * 此处同时统一两种 arglen 约定：可指向内容末尾，或把末尾 NUL 也计入长度。
  */
 static int GetCDROMIOPRPArgs(const char *arg, int arglen, const char **args, unsigned int *argslen)
 {
-    static const char udnl_prefix[] = "rom0:UDNL ";
-    const int prefix_len = sizeof(udnl_prefix) - 1;
+    static const char udnl_prefix0[] = "rom0:UDNL ";
+    static const char udnl_prefix1[] = "rom1:UDNL ";
+    const int prefix_len = sizeof(udnl_prefix0) - 1;
 
     if (arg == NULL || arglen < prefix_len + 5)
         return 0;
@@ -97,7 +98,7 @@ static int GetCDROMIOPRPArgs(const char *arg, int arglen, const char **args, uns
     if (arglen > RESET_ARG_MAX)
         arglen = RESET_ARG_MAX;
 
-    if (_strncmp(arg, udnl_prefix, prefix_len))
+    if (_strncmp(arg, udnl_prefix0, prefix_len) && _strncmp(arg, udnl_prefix1, prefix_len))
         return 0;
 
     arg += prefix_len;
@@ -106,7 +107,7 @@ static int GetCDROMIOPRPArgs(const char *arg, int arglen, const char **args, uns
     if (arglen > 0 && arg[arglen - 1] == '\0')
         arglen--;
 
-    /* 仅把游戏 CDROM IOPRP 请求交给带参数的第二轮 UDNL。 */
+    /* 仅把游戏 CDROM IOPRP 请求透传给单次 UDNL（游戏镜像 + host0: 一起装）。 */
     if (arglen < 5 || _strncmp(arg, "cdrom", 5))
         return 0;
 
@@ -305,30 +306,27 @@ int New_Reset_Iop(const char *arg, int arglen)
         DBGCOL(0xFF00FF, IOPMGR, "New_Reset_Iop()");
 
     SifInitRpc(0);
-
-    iop_reboot_count++;
-
-    // Reseting IOP.
-    while (!Reset_Iop("", 0)) {
-        ;
-    }
-    while (!SifIopSync()) {
-        ;
-    }
-
-    SifInitRpc(0);
     SifInitIopHeap();
     LoadFileInit();
     sbv_patch_enable_lmb();
 
-    ResetIopSpecial(NULL, 0);
-    if (EnableDebug)
-        DBGCOL(0x00A5FF, IOPMGR, "ResetIopSpecial (without args) finished!");
+    iop_reboot_count++;
 
+    /*
+     * 一次重启请求只做一次 UDNL 重启：游戏要自己的 IOPRP，就一次 UDNL 把
+     * “游戏镜像 + OPL 镜像（host0:)”一起装上，落地即是可用栈；不再先裸重启，
+     * 也不再先做一次 OPL 单镜像重启。裸重启只在 sysLoadElf（菜单态 IOP 切游戏）
+     * 做一次；游戏运行中的重启不再重复，以免破坏设备时序。
+     * （SLPM_625.15 选关后手柄失灵即因此修复；Neutrino 默认行为亦是如此。）
+     */
     if (arglen > 0 && GetCDROMIOPRPArgs(arg, arglen, &ioprp_args, &ioprp_arglen)) {
         ResetIopSpecial(ioprp_args, ioprp_arglen);
         if (EnableDebug)
             DBGCOL(0x00FFFF, IOPMGR, "ResetIopSpecial (with args) finished!");
+    } else {
+        ResetIopSpecial(NULL, 0);
+        if (EnableDebug)
+            DBGCOL(0x00A5FF, IOPMGR, "ResetIopSpecial (without args) finished!");
     }
 
     if (iop_reboot_count >= 2) {
