@@ -58,6 +58,18 @@ u32 New_SifSetDma(SifDmaTransfer_t *sdd, s32 len)
 
     disable_padOpen_hook = 1;
 
+    /* logo 阶段的重置直接吞掉：当前已是第一次 sysLoadElf 建好的 OPL 栈
+     *（含碎片表，交接游戏 ELF 就靠它读盘），再做一次 UDNL 只会把表清掉，
+     * 还把 RPC+DMA 流量塞进播片窗口。吞掉本次请求，仅吃掉随后 4 个握手
+     * SifSetReg（Neutrino 对这类重复重置也是直接忽略）。游戏阶段请求
+     * 不受影响，照常走单次 UDNL。 */
+    if (!opl_game_started) {
+        if (set_reg_disabled)
+            set_reg_hook = 4;
+        disable_padOpen_hook = 0;
+        return 1;
+    }
+
     // does IOP reset
     New_Reset_Iop(reset_pkt->arg, reset_pkt->arglen);
 
