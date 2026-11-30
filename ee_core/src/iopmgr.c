@@ -305,6 +305,17 @@ int New_Reset_Iop(const char *arg, int arglen)
     if (EnableDebug)
         DBGCOL(0xFF00FF, IOPMGR, "New_Reset_Iop()");
 
+    /* 只在计数为 0（即 sysLoadElf 进游戏那次）做一次裸重启清场；
+     * 游戏运行中的重启不再重复，以免破坏设备时序。 */
+    if (iop_reboot_count == 0) {
+        while (!Reset_Iop("", 0)) {
+            ;
+        }
+        while (!SifIopSync()) {
+            ;
+        }
+    }
+
     SifInitRpc(0);
     SifInitIopHeap();
     LoadFileInit();

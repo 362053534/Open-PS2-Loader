@@ -7,8 +7,6 @@
   Some parts of the code are taken from HD Project by Polo
 */
 
-#include <iopcontrol.h>
-
 #include "ee_core.h"
 #include "asm.h"
 #include "iopmgr.h"
@@ -82,16 +80,6 @@ void sysLoadElf(char *filename, int argc, char **argv)
     RnC3_SetCurrentElf(config->GameID, filename);
 
     set_reg_disabled = 0;
-
-    /* 菜单态 IOP 先裸重启一次清场，再由 New_Reset_Iop 做一次 UDNL 落到 OPL 栈。
-     * 游戏运行中的重启不再重复裸重启（见 New_Reset_Iop），以免破坏设备时序。 */
-    while (!Reset_Iop("", 0)) {
-        ;
-    }
-    while (!SifIopSync()) {
-        ;
-    }
-
     New_Reset_Iop(NULL, 0);
     set_reg_disabled = 1;
 
