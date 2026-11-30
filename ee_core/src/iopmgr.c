@@ -264,12 +264,12 @@ static void ResetIopSpecial(const char *args, unsigned int arglen)
             break;
     };
 
-    /* 由已有表的有效性决定推送，避免再按游戏模式重复分流。 */
-    /*
-     * 碎片表已由 EE 在 PS2LOGO 前推送到 IOP，不再提前 sceCdInit，交由 PS2LOGO/游戏
-     * 自行初始化，恢复原版时序，避免 IOP 刚重启时阻塞读盘导致无提示黑屏。
-     */
-    if (config->BDMFragmentTable != NULL &&
+    /* 只在游戏跑起来之后推送（opl_game_started 在 PS2LOGO 阶段为 0）。
+     * PS2LOGO 不读游戏盘，logo 阶段推了也会被下一次重启清空，还把 RPC+DMA
+     * 塞进 logo 对时序最敏感的窗口；游戏 boot 那代照常推，之后每次 UDNL
+     * 重启清掉重推（读盘必需）。sceCdInit 仍交由游戏自行初始化。 */
+    if (opl_game_started &&
+        config->BDMFragmentTable != NULL &&
         config->BDMFragmentTableBytes != 0 &&
         config->BDMFragmentTableCount != 0) {
         int attempt;
