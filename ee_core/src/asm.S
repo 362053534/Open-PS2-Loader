@@ -43,7 +43,7 @@
 .extern g_argc
 .extern g_argv
 .extern set_reg_hook
-.extern iop_reboot_count
+.extern opl_game_resets
 .extern New_SifSetDma
 .extern Old_SifSetDma
 .extern Old_SifSetReg
@@ -224,9 +224,9 @@ Hook_SifSetReg:
     andi    $v0, $v0, COMPAT_MODE_3
     beq     $v0, $zero, 3f
 
-    /* check iop_reboot_count is == 2 */
+    /* 游戏第二次重启（第一次游戏内重启）时解钩：只数游戏阶段，logo 阶段不计 */
     addiu   $v1, $zero, 2
-    lw      $v0, iop_reboot_count
+    lw      $v0, opl_game_resets
     bne     $v0, $v1, 3f
     nop
 

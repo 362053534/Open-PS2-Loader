@@ -310,7 +310,10 @@ int New_Reset_Iop(const char *arg, int arglen)
     LoadFileInit();
     sbv_patch_enable_lmb();
 
-    iop_reboot_count++;
+    /* 只数游戏阶段的重启：logo 阶段（PS2LOGO 及其被截获的重启）不计数，
+     * 这样 MCEMU/PADEMU 与模式 3 解钩只看游戏自己的重启次数。 */
+    if (opl_game_started)
+        opl_game_resets++;
 
     /*
      * 一次重启请求只做一次 UDNL 重启：游戏要自己的 IOPRP，就一次 UDNL 把
@@ -329,7 +332,7 @@ int New_Reset_Iop(const char *arg, int arglen)
             DBGCOL(0x00A5FF, IOPMGR, "ResetIopSpecial (without args) finished!");
     }
 
-    if (iop_reboot_count >= 2) {
+    if (opl_game_resets >= 1) {
 #ifdef PADEMU
         config->PadEmuSettings |= (LoadOPLModule(OPL_MODULE_ID_MCEMU, 0, 0, NULL) > 0) << 24;
 #else
@@ -338,7 +341,7 @@ int New_Reset_Iop(const char *arg, int arglen)
     }
 
 #ifdef PADEMU
-    if (iop_reboot_count >= 2 && config->EnablePadEmuOp) {
+    if (opl_game_resets >= 1 && config->EnablePadEmuOp) {
         char args_for_pademu[8];
         memcpy(args_for_pademu, &config->PadEmuSettings, 4);
         memcpy(args_for_pademu + 4, &config->PadMacroSettings, 4);

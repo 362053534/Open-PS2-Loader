@@ -26,7 +26,8 @@
 
 int set_reg_hook;
 int set_reg_disabled;
-int iop_reboot_count = 0;
+int opl_game_started = 0;
+int opl_game_resets = 0;
 
 int padOpen_hooked = 0;
 int disable_padOpen_hook = 1;
@@ -83,6 +84,9 @@ void sysLoadElf(char *filename, int argc, char **argv)
 
     set_reg_disabled = 0;
 
+    /* 只有装入的不是 PS2LOGO，才算游戏开始跑；logo 阶段的重启不计入游戏重启。 */
+    opl_game_started = (filename != NULL) && (strcmp(filename, "rom0:PS2LOGO") != 0);
+
     /* 菜单态 IOP 先裸重启一次清场，再由 New_Reset_Iop 做一次 UDNL 落到 OPL 栈。
      * 游戏运行中的重启不再重复裸重启（见 New_Reset_Iop），以免破坏设备时序。 */
     while (!Reset_Iop("", 0)) {
@@ -94,8 +98,6 @@ void sysLoadElf(char *filename, int argc, char **argv)
 
     New_Reset_Iop(NULL, 0);
     set_reg_disabled = 1;
-
-    iop_reboot_count = 1;
 
     SifInitRpc(0);
     /* [黑屏定位] SifInitRpc 已返回、LoadFileInit 之前：灰色；LoadFileInit 返回后为下面的绿色 */
