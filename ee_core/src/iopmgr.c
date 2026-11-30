@@ -264,12 +264,13 @@ static void ResetIopSpecial(const char *args, unsigned int arglen)
             break;
     };
 
-    /* 只在游戏跑起来之后推送（opl_game_started 在 PS2LOGO 阶段为 0）。
-     * PS2LOGO 不读游戏盘，logo 阶段推了也会被下一次重启清空，还把 RPC+DMA
-     * 塞进 logo 对时序最敏感的窗口；游戏 boot 那代照常推，之后每次 UDNL
-     * 重启清掉重推（读盘必需）。sceCdInit 仍交由游戏自行初始化。 */
-    if (opl_game_started &&
-        config->BDMFragmentTable != NULL &&
+    /* logo 阶段也要推：PS2LOGO 自身虽不读盘，但它播完后交接游戏 ELF，
+     * 读盘走的正是当前这套 IOP 栈（cdvdman + 碎片表），而交接发生在第二
+     * 次 sysLoadElf 之前——那时只能用 logo 期推好的表。缺了它，走碎片表
+     * 的链路（BDM/APA）会在交接读盘时卡死（logo 不出、停在青色）；SMB
+     * 不走表所以没事。游戏 boot 那代照常推，之后每次 UDNL 重启清掉重推
+     *（读盘必需）。sceCdInit 仍交由游戏自行初始化。 */
+    if (config->BDMFragmentTable != NULL &&
         config->BDMFragmentTableBytes != 0 &&
         config->BDMFragmentTableCount != 0) {
         int attempt;
