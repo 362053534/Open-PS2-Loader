@@ -332,7 +332,9 @@ int New_Reset_Iop(const char *arg, int arglen)
             DBGCOL(0x00A5FF, IOPMGR, "ResetIopSpecial (without args) finished!");
     }
 
-    if (opl_game_resets >= 1) {
+    /* 游戏跑起来之后，每一代 IOP 栈都要装（重启会清空上一代）。
+     * 这里只问“是不是游戏阶段”，第几次由下面的计数器管。 */
+    if (opl_game_started) {
 #ifdef PADEMU
         config->PadEmuSettings |= (LoadOPLModule(OPL_MODULE_ID_MCEMU, 0, 0, NULL) > 0) << 24;
 #else
@@ -341,7 +343,7 @@ int New_Reset_Iop(const char *arg, int arglen)
     }
 
 #ifdef PADEMU
-    if (opl_game_resets >= 1 && config->EnablePadEmuOp) {
+    if (opl_game_started && config->EnablePadEmuOp) {
         char args_for_pademu[8];
         memcpy(args_for_pademu, &config->PadEmuSettings, 4);
         memcpy(args_for_pademu + 4, &config->PadMacroSettings, 4);
