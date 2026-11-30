@@ -84,8 +84,9 @@ void sysLoadElf(char *filename, int argc, char **argv)
 
     set_reg_disabled = 0;
 
-    /* 只有装入的不是 PS2LOGO，才算游戏开始跑；logo 阶段的重启不计入游戏重启。 */
-    opl_game_started = (filename != NULL) && (strcmp(filename, "rom0:PS2LOGO") != 0);
+    /* 只有装入的不是 PS2LOGO，才算游戏开始跑；logo 阶段的重启不计入游戏重启。
+     * 用 _strcmp：ee_core 不链接 libc（见 util.c），strcmp 会导致链接失败。 */
+    opl_game_started = (filename != NULL) && (_strcmp(filename, "rom0:PS2LOGO") != 0);
 
     /* 菜单态 IOP 先裸重启一次清场，再由 New_Reset_Iop 做一次 UDNL 落到 OPL 栈。
      * 游戏运行中的重启不再重复裸重启（见 New_Reset_Iop），以免破坏设备时序。 */
