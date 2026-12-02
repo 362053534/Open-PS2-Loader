@@ -139,7 +139,7 @@ static void rem1_pad_elapsed(int rem1, const iop_sys_clock_t *t0)
 static inline void cdvd_readee(void *buf)
 { // Read Disc data to EE mem buffer
     u8 curlsn_buf[16];
-    u32 nbytes, nsectors, sectors_to_read, size_64b, size_64bb, bytesent, temp;
+    u32 nbytes, nsectors, sectors_to_read, size_64b, size_64bb, bytesent, temp, ee_seg;
     u16 sector_size;
     int flag_64b;
     void *fsvRbuf = (void *)cdvdfsv_buf;
@@ -173,6 +173,9 @@ static inline void cdvd_readee(void *buf)
     if (r->mode.datapattern == SCECdSecS2340)
         sector_size = 2340;
 
+    /* 留住调用者缓冲的段位：pdst1/pdst2 是给 EE 字节补头尾用的，必须与调用者同段；
+     * 走错段会经 D-cache 写 uncached 缓冲，脏行回写盖掉游戏随后写入的邻居数据。DMA 仍用掩码后的地址。 */
+    ee_seg = (u32)r->buf & 0xe0000000;
 
     r->eeaddr1 = (void *)((u32)r->eeaddr1 & 0x1fffffff);
     r->eeaddr2 = (void *)((u32)r->eeaddr2 & 0x1fffffff);
@@ -185,7 +188,7 @@ static inline void cdvd_readee(void *buf)
 
     memset((void *)curlsn_buf, 0, 16);
 
-    readee.pdst1 = (void *)r->buf;
+    readee.pdst1 = (void *)((u32)r->buf | ee_seg);
     eeaddr_64b = (void *)(((u32)r->buf + 0x3f) & 0xffffffc0); // get the next 64-bytes aligned address
 
     if ((u32)r->buf & 0x3f)
@@ -198,7 +201,7 @@ static inline void cdvd_readee(void *buf)
     temp = (u32)r->buf + nbytes;
     eeaddr2_64b = (void *)(temp & 0xffffffc0);
     temp -= (u32)eeaddr2_64b;
-    readee.pdst2 = eeaddr2_64b; // get the end address on a 64 bytes align
+    readee.pdst2 = (void *)((u32)eeaddr2_64b | ee_seg); // 尾部按 64 字节对齐，段位与调用者一致
     readee.b2len = temp;        // get bytes remainder at end of 64 bytes align
     fsvRbuf += temp;
 
