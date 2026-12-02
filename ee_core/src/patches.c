@@ -938,9 +938,11 @@ void apply_patches(const char *path)
                         generic_delayed_cdRead_patches(p->patch.check, p->patch.val); // slow reads generic patch
                     break;
                 case PATCH_ZEONIC_FRONT:
+#if 0 // 临时测试：关掉吉翁前线余数 1 扇区空转钩，只留 cdvdfsv 的 ee_seg 修复，验证单修是否够用，测完恢复。
                     // 吉翁前线的空转钩改为条件补时：只补余数 1 扇区，cdvdfsv 里的全局补时仍停用（#if 0）。
                     if (file_eq_bootelf)
                         ZeonicFront_patches(p->patch.val, p->patch.check);
+#endif
                     break;
                 case PATCH_SDF_MACROSS:
                     if (file_eq_bootelf)
