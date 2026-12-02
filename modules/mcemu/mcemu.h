@@ -105,7 +105,9 @@ typedef struct _McImageSpec
     int active; /* Activation flag */
 
 #ifdef BDM_DRIVER
-    u32 stsec; /* Vmc file start sector */
+    /* BDM 变体与 EE 侧 bdm_vmc_infos_t 同顺序：u64 固定 8 偏移，两边布局恒一致，见该结构体注释。 */
+    int flags; /* Memory Card Flags */
+    u64 stsec; /* Vmc file start sector */
 #endif
 
 #if defined(HDD_DRIVER) || defined(PFS_BDM_DRIVER)
@@ -120,9 +122,17 @@ typedef struct _McImageSpec
     u16 fid;        /* SMB Vmc file id */
 #endif
 
+#ifndef BDM_DRIVER
     int flags;    /* Memory Card Flags */
+#endif
+
     McSpec cspec; /* Memory Card Spec */
 } McImageSpec;
+
+#ifdef BDM_DRIVER
+_Static_assert(sizeof(McImageSpec) == 24, "McImageSpec 布局漂移，与 EE 侧不一致");
+_Static_assert(__builtin_offsetof(McImageSpec, stsec) == 8, "stsec 偏移漂移");
+#endif
 
 /* Descriptor for a virtual memory card */
 typedef struct _MemoryCard

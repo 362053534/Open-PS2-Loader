@@ -7,13 +7,19 @@
 
 #include "include/mcemu.h"
 
+/* 与 mcemu 侧 McImageSpec(BDM 变体)逐字段对应，靠魔数覆盖写入 IRX。
+ * u64 固定放 8 偏移：EE/IOP 两套工具链对 u64 对齐要求可能不同，
+ * 8 同时是 4 和 8 的倍数，两边布局恒一致；下面断言锁死。 */
 typedef struct
 {
     int active;       /* Activation flag */
-    u32 start_sector; /* Start sector of vmc file */
     int flags;        /* Card flag */
+    u64 start_sector; /* Start sector of vmc file */
     vmc_spec_t specs; /* Card specifications */
 } bdm_vmc_infos_t;
+
+_Static_assert(sizeof(bdm_vmc_infos_t) == 24, "bdm_vmc_infos_t 布局漂移，与 mcemu 侧不一致");
+_Static_assert(__builtin_offsetof(bdm_vmc_infos_t, start_sector) == 8, "start_sector 偏移漂移");
 
 #define MAX_BDM_DEVICES 5
 
