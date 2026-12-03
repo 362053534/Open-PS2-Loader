@@ -25,8 +25,16 @@ extern int _iop_reboot_count;
 static int imgdrv_offset_ioprpimg = 0;
 static int imgdrv_offset_ioprpsiz = 0;
 
-/* 推表失败重试次数，重试间隔约零点几秒（delay(1) 为忙等，非精确计时）。 */
+/* 推表失败重试次数，重试间隔约零点几秒（delay(1) 为忙等，非精确计时）。
+ * 内层绑定轮询共用同一预算：同为 delay(1) 步进，语义同属初始化耐心；
+ * 总耐心为内外层相乘，仍在几十秒量级。 */
 #define BDM_INIT_RETRIES      10
+/* DMA 建通道/等完成上界：纯计数轮询，EE 主频固定下约数十毫秒到秒级；
+ * 正常一次即成，只有 SIF 僵死才耗尽，耗尽返回 -1。
+ * 注意不能复用 BDM_INIT_RETRIES：那是 delay(1) 步进的计数，
+ * 放在紧轮询里 10 次只约数微秒，会把瞬时忙误判为僵死。 */
+#define BDM_DMA_RETRIES       100000
+#define BDM_DMA_WAIT_MAX      0x1000000
 static SifRpcClientData_t bdm_fragment_rpc_client __attribute__((aligned(64)));
 static struct bdm_fragment_rpc bdm_fragment_rpc_packet __attribute__((aligned(64)));
 
@@ -34,6 +42,7 @@ static int PushBDMFragmentTable(const struct EECoreConfig_t *config)
 {
     int dma_id;
     int rpc_result;
+    unsigned int bind_attempts, dma_attempts, dma_waits;
     SifDmaTransfer_t dma;
 
     if (config->BDMFragmentTable == NULL ||
@@ -42,10 +51,16 @@ static int PushBDMFragmentTable(const struct EECoreConfig_t *config)
         return -1;
 
     memset(&bdm_fragment_rpc_client, 0, sizeof(bdm_fragment_rpc_client));
+    bind_attempts = 0;
     while (1) {
         if (SifBindRpc(&bdm_fragment_rpc_client, BDM_FRAGMENT_RPC_ID, 0) >= 0 &&
             bdm_fragment_rpc_client.server != NULL)
             break;
+        /* 服务不出现则有限等待，避免 IOP 侧没起来时无限黑屏。
+         * 注册只依赖模块初始化，不涉及文件查找，大盘多文件不影响此等待。 */
+        if (++bind_attempts >= BDM_INIT_RETRIES)
+            return -1;
+        delay(1);
     }
 
     memset(&bdm_fragment_rpc_packet, 0, sizeof(bdm_fragment_rpc_packet));
@@ -65,11 +80,21 @@ static int PushBDMFragmentTable(const struct EECoreConfig_t *config)
     dma.dest = (void *)bdm_fragment_rpc_packet.iop_address;
     dma.size = bdm_fragment_rpc_packet.fragment_bytes;
     dma.attr = 0;
+    /* 建通道加界：长期无空闲通道说明 SIF 已僵死，不无限等。 */
+    dma_attempts = 0;
     do {
         dma_id = SifSetDma(&dma, 1);
-    } while (dma_id == 0);
-    while (SifDmaStat(dma_id) >= 0)
-        ;
+        if (dma_id != 0)
+            break;
+        if (++dma_attempts >= BDM_DMA_RETRIES)
+            return -1;
+    } while (1);
+    /* 等完成加界：同上，耗尽返回 -1。 */
+    dma_waits = 0;
+    while (SifDmaStat(dma_id) >= 0) {
+        if (++dma_waits >= BDM_DMA_WAIT_MAX)
+            return -1;
+    }
 
     bdm_fragment_rpc_packet.command = BDM_FRAGMENT_RPC_COMMIT;
     rpc_result = SifCallRpc(&bdm_fragment_rpc_client, BDM_FRAGMENT_RPC_COMMIT, 0,
