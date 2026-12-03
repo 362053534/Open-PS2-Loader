@@ -1911,7 +1911,6 @@ static const struct
     {"PBPX_955.23", COMPAT_MODE_6}, // GT赛车4序章 (日版 主机同捆)
     {"SCAJ_200.66", COMPAT_MODE_6}, // GT赛车4序章 (亚洲版)
     {"PBPX_955.24", COMPAT_MODE_6}, // GT赛车4序章 (亚洲版 主机同捆)
-    {"SCKA_200.22", COMPAT_MODE_6}, // GT赛车4序章 (韩版)
     {"SCES_524.38", COMPAT_MODE_6}, // GT赛车4序章 (欧版)
     {"SCPS_170.01", COMPAT_MODE_6}, // GT赛车4 (日版)
     {"SCAJ_300.06", COMPAT_MODE_6}, // GT赛车4 (日版)
@@ -1931,6 +1930,7 @@ static const struct
     {"SCAJ_201.70", COMPAT_MODE_6}, // 摩托浪漫旅 (亚洲版)
     {"SCPS_151.05", COMPAT_MODE_6}, // 摩托浪漫旅 (日版)
     {"SCPS_193.24", COMPAT_MODE_6}, // 摩托浪漫旅 (日版 the Best)
+    {"SLPM_659.50", COMPAT_MODE_2}, // GANTZ (日版)
 };
 
 static int sbGetAutoCompatMask(config_set_t *configSet)
