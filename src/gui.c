@@ -1142,14 +1142,14 @@ void guiShowControllerConfig(void)
 
     int result = diaExecuteDialog(diaControllerConfig, -1, 1, NULL);
     if (result) {
+        int prevSelectButton = gSelectButton;
+
         diaGetInt(diaControllerConfig, UICFG_SCROLL, &gScrollSpeed);
         diaGetInt(diaControllerConfig, CFG_XSENSITIVITY, &gXSensitivity);
         diaGetInt(diaControllerConfig, CFG_YSENSITIVITY, &gYSensitivity);
 
         if (diaGetInt(diaControllerConfig, CFG_SELECTBUTTON, &value))
             gSelectButton = value == 0 ? KEY_CIRCLE : KEY_CROSS;
-        else
-            gSelectButton = KEY_CIRCLE;
 #ifdef PADEMU
         if (result == PADEMU_GLOBAL_BUTTON) {
             guiGameShowPadEmuConfig(1);
@@ -1158,6 +1158,12 @@ void guiShowControllerConfig(void)
         }
 #endif
         applyConfig(-1, -1, 1);
+
+        // 菜单里的按键提示是建菜单时按 gSelectButton 写死的，改键后必须把所有设备菜单重建一遍
+        if (gSelectButton != prevSelectButton) {
+            for (int i = 0; i < MODE_COUNT; i++)
+                moduleUpdateMenu(i, 0, 0);
+        }
     }
 }
 

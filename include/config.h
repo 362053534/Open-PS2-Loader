@@ -121,7 +121,9 @@ enum CONFIG_INDEX {
 #define CONFIG_OPL_ENABLE_ILINK         "enable_ilink"
 #define CONFIG_OPL_ENABLE_MX4SIO        "enable_mx4sio"
 #define CONFIG_OPL_ENABLE_BDMHDD        "enable_bdm_hdd"
-#define CONFIG_OPL_SWAP_SEL_BUTTON      "swap_select_btn"
+// 旧键 swap_select_btn 已废弃：老版本可能按当时错误的区域默认值写入过，
+// 从本版本起改用新键，老配置文件里的残留值不再读取
+#define CONFIG_OPL_SWAP_SEL_BUTTON      "select_btn"
 #define CONFIG_OPL_PARENTAL_LOCK_PWD    "parental_lock_password"
 #define CONFIG_OPL_SFX                  "enable_sfx"
 #define CONFIG_OPL_BOOT_SND             "enable_boot_snd"
